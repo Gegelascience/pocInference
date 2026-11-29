@@ -20,6 +20,29 @@ class Gemma3CupyFast:
         f"{model_dir}/model.safetensors"
     )
 
+    print("precalcul des transposées...")
+    
+    proj_suffixes = (
+      "self_attn.q_proj.weight",
+      "self_attn.k_proj.weight",
+      "self_attn.v_proj.weight",
+      "self_attn.o_proj.weight",
+      "mlp.gate_proj.weight",
+      "mlp.up_proj.weight",
+      "mlp.down_proj.weight",
+    )
+    for key in list(self.weights.keys()):
+      if key.endswith(proj_suffixes):
+        self.weights[key + "_T"] = cp.ascontiguousarray(self.weights[key].T)
+
+    self.weights["model.embed_tokens.weight_T"] = cp.ascontiguousarray(self.weights["model.embed_tokens.weight"].T)
+
+    self.theta_cache = []
+    #initialisation des thetas pour le RoPE
+    for i in range(self.modelConfig.n_layers):
+      theta = 1000000.0 if (i + 1) % 6 == 0 else 10000.0
+      self.theta_cache.append(theta)
+
 
   def create_cache(self, max_seq_len:int=2048):
     """Crée une instance de KVCache dimensionnée pour ce modèle."""
@@ -80,14 +103,14 @@ class Gemma3CupyFast:
       h_norm = self.rms_norm(
           h, self.weights[f"{prefix}.input_layernorm.weight"]
       )
-      q = (h_norm @ self.weights[f"{prefix}.self_attn.q_proj.weight"].T).reshape(
+      q = (h_norm @ self.weights[f"{prefix}.self_attn.q_proj.weight_T"]).reshape(
           seq_len, self.modelConfig.n_heads, self.modelConfig.head_dim
       )
-      k = (h_norm @ self.weights[f"{prefix}.self_attn.k_proj.weight"].T).reshape(
+      k = (h_norm @ self.weights[f"{prefix}.self_attn.k_proj.weight_T"]).reshape(
           seq_len, self.modelConfig.n_kv_heads, self.modelConfig.head_dim
       )
       v = cast(
-    npt.NDArray[cp.float32],(h_norm @ self.weights[f"{prefix}.self_attn.v_proj.weight"].T).reshape(
+    npt.NDArray[cp.float32],(h_norm @ self.weights[f"{prefix}.self_attn.v_proj.weight_T"]).reshape(
           seq_len, self.modelConfig.n_kv_heads, self.modelConfig.head_dim
       ))
 
@@ -95,9 +118,9 @@ class Gemma3CupyFast:
       q = self.rms_norm(q, self.weights[f"{prefix}.self_attn.q_norm.weight"])
       k = self.rms_norm(k, self.weights[f"{prefix}.self_attn.k_norm.weight"])
 
-      theta = 1000000.0 if (i + 1) % 6 == 0 else 10000.0
-      q = self.apply_rope(q, start_pos, theta)
-      k = self.apply_rope(k, start_pos, theta)
+      
+      q = self.apply_rope(q, start_pos, self.theta_cache[i])
+      k = self.apply_rope(k, start_pos, self.theta_cache[i])
 
       # 3. Mise à jour propre via la classe KVCache
       k, v = cache.update(i, k, v)
@@ -115,7 +138,7 @@ class Gemma3CupyFast:
           .transpose(1, 0, 2)
           .reshape(seq_len, -1)
       )
-      attn_proj = attn_out @ self.weights[f"{prefix}.self_attn.o_proj.weight"].T
+      attn_proj = attn_out @ self.weights[f"{prefix}.self_attn.o_proj.weight_T"]
       h = h + self.rms_norm(
           attn_proj, self.weights[f"{prefix}.post_attention_layernorm.weight"]
       )
@@ -124,9 +147,9 @@ class Gemma3CupyFast:
       mlp_in = self.rms_norm(
           h, self.weights[f"{prefix}.pre_feedforward_layernorm.weight"]
       )
-      gate = self.gelu(mlp_in @ self.weights[f"{prefix}.mlp.gate_proj.weight"].T)
-      up = mlp_in @ self.weights[f"{prefix}.mlp.up_proj.weight"].T
-      mlp_out = (gate * up) @ self.weights[f"{prefix}.mlp.down_proj.weight"].T
+      gate = self.gelu(mlp_in @ self.weights[f"{prefix}.mlp.gate_proj.weight_T"])
+      up = mlp_in @ self.weights[f"{prefix}.mlp.up_proj.weight_T"]
+      mlp_out = (gate * up) @ self.weights[f"{prefix}.mlp.down_proj.weight_T"]
       h = h + self.rms_norm(
           mlp_out, self.weights[f"{prefix}.post_feedforward_layernorm.weight"]
       )
@@ -135,7 +158,7 @@ class Gemma3CupyFast:
     cache.advance(seq_len)
 
     h = self.rms_norm(h, self.weights["model.norm.weight"])
-    return h[-1] @ self.weights["model.embed_tokens.weight"].T
+    return h[-1] @ self.weights["model.embed_tokens.weight_T"]
 
   def generate(self, 
         prompt:str,
