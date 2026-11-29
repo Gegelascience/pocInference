@@ -108,7 +108,7 @@ def sample_token(
 
   # 3. Filtrage Top-K (on ne garde que les K plus grands logits)
   if top_k > 0 and top_k < len(logits):
-    # cp.argpartition trouve les K plus grands éléments en temps linéaire O(N)
+    # np.argpartition trouve les K plus grands éléments en temps linéaire O(N)
     kth_val = np.partition(logits, -top_k)[-top_k]
     logits[logits < kth_val] = -float("inf")
 
