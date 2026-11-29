@@ -37,6 +37,11 @@ class Gemma3NumpyFast:
 
     self.weights["model.embed_tokens.weight_T"] = np.ascontiguousarray(self.weights["model.embed_tokens.weight"].T)
 
+    self.theta_cache = []
+    #initialisation des thetas pour le RoPE
+    for i in range(self.modelConfig.n_layers):
+      theta = 1000000.0 if (i + 1) % 6 == 0 else 10000.0
+      self.theta_cache.append(theta)
 
   def create_cache(self, max_seq_len:int=2048):
     """Crée une instance de KVCache dimensionnée pour ce modèle."""
@@ -112,9 +117,9 @@ class Gemma3NumpyFast:
       q = self.rms_norm(q, self.weights[f"{prefix}.self_attn.q_norm.weight"])
       k = self.rms_norm(k, self.weights[f"{prefix}.self_attn.k_norm.weight"])
 
-      theta = 1000000.0 if (i + 1) % 6 == 0 else 10000.0
-      q = self.apply_rope(q, start_pos, theta)
-      k = self.apply_rope(k, start_pos, theta)
+
+      q = self.apply_rope(q, start_pos, self.theta_cache[i])
+      k = self.apply_rope(k, start_pos, self.theta_cache[i])
 
       # 3. Mise à jour propre via la classe KVCache
       k, v = cache.update(i, k, v)
