@@ -114,3 +114,84 @@ class Llama3Numpy:
     # Normalisation finale sur le dernier token uniquement
     h_last = self.rms_norm(h[-1:], self.weights["model.norm.weight"])[0]
     return h_last @ self.weights["model.embed_tokens.weight_T"]
+
+  def apply_rope(
+    self,
+    x: npt.NDArray[np.float32] | npt.NDArray[np.float64],
+    start_pos: int,
+    theta_base: float = 500_000.0,
+    factor: float = 8.0,
+    low_freq_factor: float = 1.0,
+    high_freq_factor: float = 4.0,
+    original_max_pos: int = 8192,
+) -> npt.NDArray[np.float32] | npt.NDArray[np.float64]:
+    # x attendu de forme (seq_len, n_heads, head_dim)
+    seq_len = x.shape[0]
+    half_dim = self.modelConfig.head_dim // 2
+
+    inv_freq = 1.0 / (
+        theta_base ** (np.arange(0, half_dim, dtype=np.float64) / half_dim)
+    )
+
+    low_freq_wavelen = original_max_pos / low_freq_factor
+    high_freq_wavelen = original_max_pos / high_freq_factor
+    wavelens = (2.0 * np.pi) / inv_freq
+
+    scaled_freq = np.where(wavelens > low_freq_wavelen, inv_freq / factor, inv_freq)
+    smooth_mask = (wavelens >= high_freq_wavelen) & (wavelens <= low_freq_wavelen)
+    smooth = (original_max_pos / wavelens - low_freq_factor) / (
+        high_freq_factor - low_freq_factor
+    )
+    smoothed_freq = (1.0 - smooth) * (inv_freq / factor) + smooth * inv_freq
+    freqs = np.where(smooth_mask, smoothed_freq, scaled_freq)
+
+    pos = np.arange(start_pos, start_pos + seq_len, dtype=np.float64)[:, None]
+    angles = pos * freqs[None, :]
+
+    cos = np.cos(angles)[:, None, :].astype(x.dtype)
+    sin = np.sin(angles)[:, None, :].astype(x.dtype)
+
+    x1, x2 = x[..., :half_dim], x[..., half_dim:]
+    return np.concatenate([x1 * cos - x2 * sin, x1 * sin + x2 * cos], axis=-1)
+
+  def softmax(self, x: npt.NDArray[np.floating]) -> npt.NDArray[np.floating]:
+    x_f32 = x.astype(np.float32, copy=False)
+    shifted = x_f32 - np.max(x_f32, axis=-1, keepdims=True)
+    exp_x = np.exp(shifted)
+    return (exp_x / np.sum(exp_x, axis=-1, keepdims=True)).astype(x.dtype, copy=False)
+
+  def generate(
+    self,
+    prompt: str,
+    max_new_tokens: int = 256,
+    stop_token_ids: set[int] | None = None,):
+    
+    prompt_ids: list[int] = self.tokenizer.encode(prompt)
+    max_ctx = int(self.modelConfig.cfg.get("max_position_embeddings", 131072))
+    cache_len = min(len(prompt_ids) + max_new_tokens, max_ctx)
+    cache = KVCache(self.modelConfig.n_layers, cache_len, self.modelConfig.n_kv_heads, self.modelConfig.head_dim)  # à adapter selon la signature de votre KVCache
+    decoder = StreamDecoder(self.tokenizer)
+    stop_ids = stop_token_ids or set()
+
+    # 2. Prefill
+    logits = self.forward(prompt_ids, cache)
+    next_token = int(sample_token(logits))
+    generated_ids: list[int] = []
+
+    if next_token not in stop_ids:
+      generated_ids.append(next_token)
+      decoder.push(next_token)
+
+      print(max_new_tokens - 1)
+      # 3. Décodage auto-régressif
+      for _ in range(max_new_tokens - 1):
+        logits = self.forward([next_token], cache)
+        next_token = int(sample_token(logits))
+        if next_token in stop_ids:
+          break
+        generated_ids.append(next_token)
+        decoder.push(next_token)
+
+    # 4. Décodage final en texte (en plus du streaming éventuel)
+    text = self.tokenizer.decode(generated_ids)
+    return text, generated_ids

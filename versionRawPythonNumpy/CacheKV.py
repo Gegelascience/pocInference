@@ -16,7 +16,7 @@ class KVCache:
     self.k_cache = np.zeros(shape, dtype=np.float32)
     self.v_cache = np.zeros(shape, dtype=np.float32)
 
-  def update(self, layer_idx:int, k:npt.NDArray[np.float32], v:npt.NDArray[np.float32]):
+  def update(self, layer_idx:int, k:npt.NDArray[np.floating], v:npt.NDArray[np.floating]):
     """Enregistre les nouveaux vecteurs k et v (shape: [num_new_tokens, n_kv_heads, head_dim])
 
     et renvoie l'intégralité de l'historique (de 0 à seq_len + num_new_tokens).
@@ -41,6 +41,10 @@ class KVCache:
 
   def advance(self, num_tokens:int):
     """Avance le curseur de position une fois que toutes les couches ont été calculées."""
+    if self.seq_len + num_tokens > self.max_seq_len:
+      raise ValueError(
+          f"Dépassement de la capacité du KV Cache ({self.max_seq_len} tokens)."
+      ) 
     self.seq_len += num_tokens
 
   def reset(self):

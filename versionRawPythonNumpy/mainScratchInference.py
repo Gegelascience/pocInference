@@ -1,5 +1,5 @@
 from GemmaFast import Gemma3NumpyFast
-
+from Llama3Fast import Llama3Numpy
 
 if __name__ == "__main__":
 
@@ -8,6 +8,11 @@ if __name__ == "__main__":
     modelPath ="../../../modelsIA/gemma3_1b"
 
     model = Gemma3NumpyFast(modelPath)
-    #model.generate("Quelle est la capitale de la France ?")
-
-    model.chat()
+    print("Modèle Gemma 3 chargé avec succès !")
+    model.generate("Quelle est la capitale de la France ?")
+    #model.chat()
+    modelPathllama = "../../../modelsIA/llama3_1_1b"
+    #modelLlama = Llama3Numpy(modelPathllama)
+    print("Modèle Llama3 chargé avec succès !")
+    #result =modelLlama.generate("Quelle est la capitale de la France ?")
+    #print("Résultat de la génération :", result[0])

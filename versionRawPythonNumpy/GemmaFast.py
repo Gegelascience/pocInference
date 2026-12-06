@@ -1,6 +1,6 @@
 import time
 from CacheKV import KVCache
-from GemmaTokener import Gemma3Tokenizer
+from GemmaTokener import Gemma3Tokenizer,UnifiedTokenizer
 import numpy as np
 import numpy.typing as npt
 from typing import cast
@@ -13,7 +13,7 @@ class Gemma3NumpyFast:
 
     self.modelConfig =ModelConfig(f"{model_dir}/config.json")
 
-    self.tokenizer = Gemma3Tokenizer(f"{model_dir}/tokenizer.json")
+    self.tokenizer = UnifiedTokenizer(f"{model_dir}/tokenizer.json")
 
     print("Chargement des poids...")
     self.weights = load_safetensors_bf16_to_fp32(
@@ -169,7 +169,7 @@ class Gemma3NumpyFast:
     formatted = (
         f"<bos><start_of_turn>user\n{prompt}<end_of_turn>\n<start_of_turn>model\n"
     )
-    tokens = self.tokenizer.encode(formatted, add_bos=False)
+    tokens = self.tokenizer.encode(formatted)
     all_tokens = list(tokens)  # Historique pour la pénalité de répétition
 
     # Instanciation du cache
@@ -195,13 +195,13 @@ class Gemma3NumpyFast:
           top_p=top_p,
           repetition_penalty=repetition_penalty,
       )
-
+      #stop_ids: set[int] = set(self.tokenizer.eos_token_ids)
       if next_token == self.tokenizer.eos_token_id or next_token == 106:
         break
 
       all_tokens.append(next_token)
       # Affichage garanti sans caractère cassé
-      chunk = stream.push(next_token)
+      chunk = stream.push(next_token,flush=False)
       if chunk:
         print(chunk, end="", flush=True)
 
@@ -256,7 +256,7 @@ class Gemma3NumpyFast:
               "<start_of_turn>model\n"
           )
 
-        new_tokens = self.tokenizer.encode(turn_text, add_bos=False)
+        new_tokens = self.tokenizer.encode(turn_text,False)
 
         # Vérification de la place restante dans le cache
         if cache.seq_len + len(new_tokens) + max_new_tokens > max_context_len:

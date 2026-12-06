@@ -2,8 +2,8 @@ import json
 import struct
 import numpy as np
 import numpy.typing as npt
-from GemmaTokener import Gemma3Tokenizer
-
+from GemmaTokener import Gemma3Tokenizer, UnifiedTokenizer
+import codecs
 
 
 class ModelConfig:
@@ -138,7 +138,7 @@ def sample_token(
   return int(np.random.choice(len(probs),size=1, p=probs)[0])
 
 
-class StreamDecoder:
+class StreamDecoderOld:
   """Accumule les tokens en streaming jusqu'à former des caractères UTF-8 valides."""
 
   def __init__(self, tokenizer:Gemma3Tokenizer):
@@ -164,4 +164,31 @@ class StreamDecoder:
       return ""
     text = self.tokenizer.decode(self.pending_tokens)
     self.pending_tokens.clear()
+    return text
+
+
+class StreamDecoder:
+
+  def __init__(
+      self, tokenizer: UnifiedTokenizer, skip_special_tokens: bool = True
+  ):
+    self.tokenizer = tokenizer
+    self.skip_special_tokens = skip_special_tokens
+    self._utf8_decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+
+  def push(self, token_id: int, flush: bool = True) -> str:
+    """Décode un token au fil de l'eau et affiche/retourne le texte prêt."""
+    chunk_bytes = self.tokenizer.token_to_bytes(
+        token_id, skip_special_tokens=self.skip_special_tokens
+    )
+    text = self._utf8_decoder.decode(chunk_bytes, final=False)
+    if text and flush:
+      print(text, end="", flush=True)
+    return text
+
+  def flush(self, flush: bool = True) -> str:
+    """Vide les éventuels octets résiduels en fin de génération."""
+    text = self._utf8_decoder.decode(b"", final=True)
+    if text and flush:
+      print(text, end="", flush=True)
     return text
