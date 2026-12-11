@@ -2,7 +2,7 @@ import numpy as np
 import numpy.typing as npt
 from CacheKV import KVCache
 from utils import StreamDecoder, load_safetensors_bf16_to_fp32, sample_token, ModelConfig
-from GemmaTokener import Gemma3Tokenizer
+from GemmaTokener import UnifiedTokenizer
 
 
 class Llama3Numpy:
@@ -11,7 +11,7 @@ class Llama3Numpy:
     # Charger config.json, tokenizer, weights (et pré-transposer comme dans GemmaFast_2)
     self.modelConfig =ModelConfig(f"{model_dir}/config.json")
     
-    self.tokenizer = Gemma3Tokenizer(f"{model_dir}/tokenizer.json")
+    self.tokenizer = UnifiedTokenizer(f"{model_dir}/tokenizer.json")
 
     print("Chargement des poids...")
     self.weights = load_safetensors_bf16_to_fp32(
