@@ -1,6 +1,6 @@
 import time
 from CacheKV import KVCache
-from versionRawPythonNumpy.Tokener import Gemma3Tokenizer,UnifiedTokenizer
+from Tokener import Gemma3Tokenizer,UnifiedTokenizer
 import numpy as np
 import numpy.typing as npt
 from typing import cast
@@ -184,6 +184,7 @@ class Gemma3NumpyFast:
 
     # Initialisation du décodeur avec tampon UTF-8
     stream = StreamDecoder(self.tokenizer)
+    final_output = ""
 
     print("Gemma : ", end="", flush=True)
     for _ in range(max_new_tokens):
@@ -203,10 +204,13 @@ class Gemma3NumpyFast:
       # Affichage garanti sans caractère cassé
       chunk = stream.push(next_token,flush=False)
       if chunk:
+        final_output+=chunk
         print(chunk, end="", flush=True)
 
       logits = self.forward([next_token], cache)
-    print(stream.flush())
+    endChunk =stream.flush()
+    print(endChunk)
+    return final_output
 
   def chat(
         self,

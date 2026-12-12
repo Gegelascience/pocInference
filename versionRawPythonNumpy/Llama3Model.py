@@ -2,7 +2,7 @@ import numpy as np
 import numpy.typing as npt
 from CacheKV import KVCache
 from utils import StreamDecoder, load_safetensors_bf16_to_fp32, sample_token, ModelConfig
-from versionRawPythonNumpy.Tokener import UnifiedTokenizer
+from Tokener import UnifiedTokenizer
 
 
 class Llama3Numpy:

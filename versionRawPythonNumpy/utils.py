@@ -2,7 +2,7 @@ import json
 import struct
 import numpy as np
 import numpy.typing as npt
-from versionRawPythonNumpy.Tokener import Gemma3Tokenizer, UnifiedTokenizer
+from Tokener import Gemma3Tokenizer, UnifiedTokenizer
 import codecs
 
 
