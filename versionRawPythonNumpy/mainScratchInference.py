@@ -1,5 +1,5 @@
-from GemmaFast import Gemma3NumpyFast
-from Llama3Fast import Llama3Numpy
+from versionRawPythonNumpy.GemmaModel import Gemma3NumpyFast
+from versionRawPythonNumpy.Llama3Model import Llama3Numpy
 
 if __name__ == "__main__":
 
