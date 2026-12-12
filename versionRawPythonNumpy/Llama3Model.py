@@ -182,7 +182,6 @@ class Llama3Numpy:
       generated_ids.append(next_token)
       decoder.push(next_token)
 
-      print(max_new_tokens - 1)
       # 3. Décodage auto-régressif
       for _ in range(max_new_tokens - 1):
         logits = self.forward([next_token], cache)

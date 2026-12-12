@@ -13,7 +13,7 @@ if __name__ == "__main__":
     print("Résultat de la génération :", result)
     #model.chat()
     modelPathllama = "../../../modelsIA/llama3_1_1b"
-    #modelLlama = Llama3Numpy(modelPathllama)
+    modelLlama = Llama3Numpy(modelPathllama)
     print("Modèle Llama3 chargé avec succès !")
-    #result =modelLlama.generate("Quelle est la capitale de la France ?")
-    #print("Résultat de la génération :", result[0])
+    result =modelLlama.generate("Quelle est la capitale de la France ? Soit bref")
+    print("Résultat de la génération :", result[0])
